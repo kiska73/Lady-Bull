@@ -111,10 +111,13 @@ def status():
     if not MASTER:
         raise ValueError("manca HL_MASTER_ADDRESS")
     st = info({"type": "clearinghouseState", "user": MASTER})
+    spot = info({"type": "spotClearinghouseState", "user": MASTER}) or {}
+    usdc = next((b for b in spot.get("balances", []) if b.get("coin") == "USDC"), {})
     orders = info({"type": "openOrders", "user": MASTER})
     return {"network": NETWORK, "live_enabled": LIVE_ENABLED,
-            "account_value": st.get("marginSummary", {}).get("accountValue"),
-            "withdrawable": st.get("withdrawable"),
+            "account_value": usdc.get("total", st.get("marginSummary", {}).get("accountValue")),
+            "withdrawable": usdc.get("total", st.get("withdrawable")),
+            "usdc_hold": usdc.get("hold"),
             "positions": [p["position"] for p in st.get("assetPositions", [])
                           if float(p["position"].get("szi", 0)) != 0],
             "open_orders": orders}
