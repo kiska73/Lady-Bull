@@ -10,7 +10,7 @@ Regole di Gianluca (2026-12-27):
 Default sicuri: TESTNET, ordini reali DISATTIVATI (LIVE_ENABLED=0).
 La chiave privata agent vive SOLO nella variabile ambiente su Render. Mai in chat.
 """
-import json, math, os, secrets
+import json, math, os, secrets, threading, time, urllib.error
 from decimal import Decimal, ROUND_DOWN
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import Request, urlopen
@@ -23,11 +23,37 @@ AGENT_KEY = os.environ.get("HL_AGENT_PRIVATE_KEY", "")              # SOLO env R
 PING_TOKEN = os.environ.get("PING_TOKEN", "")                       # token per Lady Bull
 BASE = "https://api.hyperliquid.xyz" if NETWORK == "mainnet" else "https://api.hyperliquid-testnet.xyz"
 
+_INFO_LOCK = threading.Lock()
+_INFO_CACHE = {}
+_INFO_LAST = 0.0
+
 def info(payload):
-    req = Request(BASE + "/info", data=json.dumps(payload).encode(),
-                  headers={"Content-Type": "application/json"})
-    with urlopen(req, timeout=20) as r:
-        return json.loads(r.read())
+    """Una chiamata alla volta, minimo 1,2s tra chiamate, cache meta 1h e
+    stato 5s, backoff su 429. Evita raffiche che fanno scattare il limite."""
+    global _INFO_LAST
+    key = json.dumps(payload, sort_keys=True)
+    ttl = 3600 if payload.get("type") == "meta" else 5
+    with _INFO_LOCK:
+        hit = _INFO_CACHE.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        for attempt in range(5):
+            wait = 1.2 - (time.time() - _INFO_LAST)
+            if wait > 0:
+                time.sleep(wait)
+            req = Request(BASE + "/info", data=json.dumps(payload).encode(),
+                          headers={"Content-Type": "application/json"})
+            try:
+                with urlopen(req, timeout=20) as r:
+                    data = json.loads(r.read())
+                _INFO_LAST = time.time()
+                _INFO_CACHE[key] = (_INFO_LAST, data)
+                return data
+            except urllib.error.HTTPError as e:
+                _INFO_LAST = time.time()
+                if e.code != 429 or attempt == 4:
+                    raise
+                time.sleep(5 * (attempt + 1))
 
 def meta_coin(coin):
     for c in info({"type": "meta"})["universe"]:
