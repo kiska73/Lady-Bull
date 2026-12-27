@@ -133,7 +133,7 @@ def place_entry(body):
     # trigger di Hyperliquid anche per un breakout long (da provare in testnet).
     res = exchange().order(
         p["coin"], p["side"] == "long", p["qty"], p["limit_px"],
-        {"trigger": {"triggerPx": str(p["trigger_px"]), "isMarket": False, "tpsl": "sl"}},
+        {"trigger": {"triggerPx": p["trigger_px"], "isMarket": False, "tpsl": "sl"}},
         reduce_only=False, cloid=cloid)
     return {"plan": p, "cloid": str(cloid), "result": res}
 
@@ -156,7 +156,7 @@ def place_protect(body):
     # SL a mercato: prezzo limite di protezione 10% oltre il trigger
     sl_limit = round_px(sl * (1.10 if close_buy else 0.90), szd)
     sl_res = ex.order(coin, close_buy, qty, sl_limit,
-                      {"trigger": {"triggerPx": str(sl), "isMarket": True, "tpsl": "sl"}},
+                      {"trigger": {"triggerPx": sl, "isMarket": True, "tpsl": "sl"}},
                       reduce_only=True)
     return {"coin": coin, "qty": qty, "tp_px": tp, "sl_trigger_px": sl,
             "tp_result": tp_res, "sl_result": sl_res}
