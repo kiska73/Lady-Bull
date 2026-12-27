@@ -37,6 +37,7 @@ def meta_coin(coin):
 
 def round_px(px, sz_decimals):
     """Hyperliquid perps: max 5 cifre significative, max 6-szDecimals decimali."""
+    px = float(px)
     if px <= 0:
         raise ValueError("prezzo <= 0")
     dec = max(0, 6 - sz_decimals)
