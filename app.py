@@ -2,7 +2,7 @@
 
 Regole di Gianluca (2026-12-27):
 - la leva dentro Hyperliquid NON si modifica mai (qui non esiste nessuna chiamata leva)
-- entrata stop-limit, uscita TP limit, SL trigger a mercato
+- entrata stop a mercato per tutte (Gianluca 2026-12-28), uscita TP limit, SL trigger a mercato
 - size massima 100 USDC di NOZIONALE (da confermare: nozionale o margine?)
 - se saldo/posizione risultano diversi per modifiche manuali sue: non e' un errore,
   si continua a gestire lo SL / si cancella se non piu' idoneo
@@ -78,15 +78,15 @@ def plan(coin, side, trigger_px):
     m = meta_coin(coin)
     szd = int(m["szDecimals"])
     trig = round_px(float(trigger_px), szd)
-    # stop-limit: limite 0,1% oltre il trigger, nella direzione del breakout
-    limit = round_px(trig * (1.001 if side == "long" else 0.999), szd)
-    qty = (Decimal(str(MAX_NOTIONAL)) / Decimal(str(limit))).quantize(
+    # stop a mercato: prezzo di protezione 10% oltre trigger, qty sul trigger
+    limit = round_px(trig * (1.10 if side == "long" else 0.90), szd)
+    qty = (Decimal(str(MAX_NOTIONAL)) / Decimal(str(trig))).quantize(
         Decimal(1).scaleb(-szd), rounding=ROUND_DOWN)
     if qty <= 0 or float(qty) * limit < 10:
         raise ValueError("nozionale sotto il minimo Hyperliquid (10 USDC)")
     return {"coin": coin, "side": side, "trigger_px": trig, "limit_px": limit,
             "qty": float(qty), "sz_decimals": szd,
-            "notional_usdc": round(float(qty) * limit, 2), "network": NETWORK}
+            "notional_usdc": round(float(qty) * trig, 2), "network": NETWORK}
 
 def exchange():
     if not MASTER or not AGENT_KEY:
@@ -132,11 +132,11 @@ def place_entry(body):
         raise ValueError("ordine gia' aperto su questa coin: niente doppia entrata")
     from hyperliquid.utils.types import Cloid
     cloid = Cloid.from_str("0x" + secrets.token_hex(16))
-    # Entrata stop-limit: trigger sul mark, poi limite. tpsl='sl' e' il tipo
+    # Entrata stop a mercato: trigger sul mark, esecuzione a mercato. tpsl='sl' e' il tipo
     # trigger di Hyperliquid anche per un breakout long (da provare in testnet).
     res = exchange().order(
         p["coin"], p["side"] == "long", p["qty"], p["limit_px"],
-        {"trigger": {"triggerPx": p["trigger_px"], "isMarket": False, "tpsl": "sl"}},
+        {"trigger": {"triggerPx": p["trigger_px"], "isMarket": True, "tpsl": "sl"}},
         reduce_only=False, cloid=cloid)
     return {"plan": p, "cloid": str(cloid), "result": res}
 
